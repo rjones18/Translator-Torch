@@ -1,62 +1,112 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="static/style.css">
-    <title>Translate App</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Translate text into 18 languages and hear it spoken by a native neural voice.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fbf7f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#120e0b" media="(prefers-color-scheme: dark)">
+  <title>Translator Torch</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%94%A5%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ app_version }}">
+  <script src="{{ url_for('static', filename='theme.js') }}?v={{ app_version }}"></script>
+  <script type="module" src="{{ url_for('static', filename='app.js') }}?v={{ app_version }}"></script>
 </head>
 <body>
-    <h1>🗣️TranslateTorch🔥</h1>
-    <form action="/" method="post">
-        <textarea name="source_text" placeholder="Enter your text here" rows="5" required></textarea><br>
-        <select name="target_language">
-            <option value="es">Spanish</option>
-            <option value="fr">French</option>
-            <option value="ja">Japanese</option>
-            <!-- Add other languages as needed -->
-        </select><br>
-        <input type="submit" value="Translate">
+  <div class="glow" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🔥</span>
+      <div>
+        <h1>Translator Torch</h1>
+        <p class="tagline">18 languages · native neural voices</p>
+      </div>
+    </div>
+    <div class="theme-toggle" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="light" aria-pressed="false" title="Light">☀︎</button>
+      <button type="button" data-theme-choice="system" aria-pressed="true" title="Match system">◐</button>
+      <button type="button" data-theme-choice="dark" aria-pressed="false" title="Dark">☾</button>
+    </div>
+  </header>
+
+  <main>
+    <noscript><p class="notice">Translator Torch needs JavaScript to translate and play audio.</p></noscript>
+
+    <form id="translate-form" class="card translator" novalidate>
+      <section class="pane" aria-label="Original text">
+        <div class="pane-head">
+          <label for="source" class="visually-hidden">Translate from</label>
+          <select id="source" name="source">
+            <option value="auto" selected>✨ Detect language</option>
+            {% for code, lang in languages %}<option value="{{ code }}">{{ lang.name }}</option>
+            {% endfor %}
+          </select>
+          <span id="detected" class="badge" hidden></span>
+        </div>
+        <label for="text" class="visually-hidden">Text to translate</label>
+        <textarea id="text" name="text" rows="6" maxlength="{{ max_chars * 2 }}" placeholder="Start typing — translation appears as you go" required autofocus></textarea>
+        <div class="pane-foot">
+          <div class="actions">
+            <button type="button" id="listen-source" class="icon-btn" aria-label="Listen to the original" title="Listen to the original" hidden>🔊</button>
+            <span id="counter" class="counter" data-max="{{ max_chars }}" aria-live="polite">0 / {{ "{:,}".format(max_chars) }}</span>
+          </div>
+          <button type="button" id="clear" class="icon-btn" aria-label="Clear text" title="Clear">✕</button>
+        </div>
+      </section>
+
+      <button type="button" id="swap" class="swap" aria-label="Swap languages" title="Swap languages">⇄</button>
+
+      <section class="pane" aria-label="Translation">
+        <div class="pane-head">
+          <label for="target" class="visually-hidden">Translate to</label>
+          <select id="target" name="target">
+            {% for code, lang in languages %}<option value="{{ code }}"{% if code == "es" %} selected{% endif %}>{{ lang.name }}</option>
+            {% endfor %}
+          </select>
+          <div id="chips" class="chips" aria-label="Recent languages"></div>
+        </div>
+        <div class="output-wrap">
+          <output id="translation" class="translation" for="text" aria-live="polite" lang="es"></output>
+          <div class="shimmer" aria-hidden="true"></div>
+        </div>
+        <div class="pane-foot">
+          <div class="actions">
+            <button type="button" id="listen" class="pill" disabled>
+              <span class="progress" aria-hidden="true"></span><span id="listen-label">🔊 Listen</span>
+            </button>
+            <button type="button" id="speed" class="icon-btn speed" aria-label="Playback speed 1×" title="Playback speed">1×</button>
+            <a id="download" class="icon-btn" aria-label="Download audio" title="Download MP3" hidden>⤓</a>
+          </div>
+          <div class="actions">
+            <button type="button" id="copy" class="icon-btn" aria-label="Copy translation" title="Copy" disabled>⧉</button>
+            <button type="button" id="share" class="icon-btn" aria-label="Share a link" title="Share a link" disabled>↗</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="submit-row">
+        <button type="submit" id="submit" class="primary">Translate</button>
+        <span class="hint"><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> · translations also update as you type</span>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
     </form>
-    <hr>
-    {% if translation %}
-    <h2>Translation:</h2>
-    <p id="translation">{{ translation }}</p>
-    <audio controls id="audio">
-        Your browser does not support the audio element.
-    </audio>
-    <button onclick="playAudio();">Play Audio</button>
-    {% endif %}
-    <script>
-    function playAudio() {
-        // Get the translated text
-        let translation = document.getElementById('translation').textContent;
-        
-        // Create form data
-        let formData = new FormData();
-        formData.append('source_text', translation);
-        formData.append('target_language', 'en');  // Or the actual target language
-        
-        // Fetch the audio
-        fetch('/speech.mp3', {
-            method: 'POST',
-            body: formData
-        })
-        .then(response => response.blob())
-        .then(data => {
-            // Create a local URL of the audio blob and set it as the source of the audio element
-            let audioUrl = URL.createObjectURL(data);
-            let audioElement = document.getElementById('audio');
-            audioElement.src = audioUrl;
-    
-            // Automatically play the audio
-            audioElement.play();
-        })
-        .catch(error => {
-            console.error('Error fetching audio:', error);
-        });
-    }
-    </script>
+
+    <section id="history-section" class="card history" hidden>
+      <div class="history-head">
+        <h2>Recent</h2>
+        <button type="button" id="clear-history" class="link-btn">Clear</button>
+      </div>
+      <ul id="history"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <footer class="site-footer">
+    Amazon Translate + Amazon Polly on AWS App Runner ·
+    <span id="version">v={{ app_version }}</span>
+  </footer>
 </body>
 </html>

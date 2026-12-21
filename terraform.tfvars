@@ -1,10 +1,6 @@
-ecr_image_uri = "614768946157.dkr.ecr.us-east-1.amazonaws.com/translator-app:latest"
+ecr_repository_url = "614768946157.dkr.ecr.us-east-1.amazonaws.com/translator-app"
 
-# --------------------------------------------
-# App Runner Custom Domain
-# --------------------------------------------
-
-# The full DNS name you want for App Runner
+# The full DNS name for the App Runner service
 domain_name = "translator-app.reggiestestdomain.com"
 
 # The Route 53 hosted zone that owns the domain
