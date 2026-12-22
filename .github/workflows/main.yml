@@ -10,6 +10,8 @@
 #
 # Auth is keyless: GitHub's OIDC token is exchanged for the github-actions-Translator-Torch
 # role, which only trusts main and can only manage this app's resources.
+#
+# Hosting: API Gateway -> Lambda, running the same container through the Lambda Web Adapter.
 name: CI/CD
 
 on:
@@ -91,8 +93,9 @@ jobs:
       - name: Log in to ECR
         run: aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
+      # One platform and no attestations: Lambda only accepts a single-image manifest.
       - name: Build
-        run: docker build -t "$IMAGE:$SHORT_SHA" ./docker_build
+        run: docker build --platform linux/amd64 --provenance=false --sbom=false -t "$IMAGE:$SHORT_SHA" ./docker_build
 
       # Without AWS credentials the APIs must fail *gracefully* (JSON 502), and everything else
       # (page, assets, headers, validation, health check) must work.
@@ -124,15 +127,6 @@ jobs:
       - run: terraform init -input=false
       - run: terraform validate
 
-      # App Runner only returns the domain's certificate validation records once the custom
-      # domain association exists, so a fresh deploy creates it (and the service) first.
-      - name: Create service and domain association (first deploy only)
-        run: |
-          if ! terraform state list | grep -qx 'aws_apprunner_custom_domain_association.this'; then
-            terraform apply -input=false -auto-approve -var "image_tag=$SHORT_SHA" \
-              -target=aws_apprunner_custom_domain_association.this
-          fi
-
       - run: terraform plan -input=false -var "image_tag=$SHORT_SHA" -out=tfplan
       - run: terraform apply -input=false tfplan
 
@@ -149,5 +143,5 @@ jobs:
           if curl -fsS --max-time 10 "$domain/healthz" >/dev/null; then
             echo "Custom domain is live: $domain"
           else
-            echo "::warning::$domain isn't serving yet; App Runner can take a while to validate a new certificate."
+            echo "::warning::$domain isn't serving yet; DNS for a new alias record can take a few minutes."
           fi

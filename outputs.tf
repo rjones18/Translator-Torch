@@ -1,13 +1,13 @@
 output "service_url" {
-  description = "App Runner default URL for Translator Torch"
-  value       = "https://${module.translator_apprunner.service_url}"
+  description = "API Gateway default URL for Translator Torch"
+  value       = aws_apigatewayv2_api.http.api_endpoint
 }
 
-output "service_arn" {
-  value = module.translator_apprunner.service_arn
+output "function_name" {
+  value = aws_lambda_function.app.function_name
 }
 
 output "custom_domain_url" {
-  description = "Custom domain (live once App Runner validates the certificate)"
+  description = "Custom domain (serving once DNS for the new alias record propagates)"
   value       = "https://${var.domain_name}"
 }

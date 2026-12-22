@@ -1,6 +1,6 @@
 # 🔥 Translator Torch
 
-Translate text into **18 languages** and hear it read aloud by a **native neural voice**. Runs on **AWS App Runner** with **Amazon Translate** and **Amazon Polly**, deployed by **Terraform** from **GitHub Actions** with keyless OIDC auth.
+Translate text into **18 languages** and hear it read aloud by a **native neural voice**. Runs on **AWS Lambda** behind **API Gateway**, with **Amazon Translate** and **Amazon Polly**, deployed by **Terraform** from **GitHub Actions** with keyless OIDC auth.
 
 🌐 https://translator-app.reggiestestdomain.com · 🎥 [Original demo](https://youtu.be/qey70KKCWTg)
 
@@ -18,7 +18,8 @@ Translate text into **18 languages** and hear it read aloud by a **native neural
 ```mermaid
 flowchart LR
   U[Browser] -->|HTTPS| R53[Route 53<br/>translator-app.reggiestestdomain.com]
-  R53 --> AR[App Runner: translator-app-dev<br/>Flask · gunicorn · non-root]
+  R53 --> GW[API Gateway HTTP API<br/>ACM certificate · throttled]
+  GW --> AR[Lambda: translator-app-dev<br/>container image · Web Adapter → gunicorn → Flask]
   AR -->|TranslateText, source=auto| T[Amazon Translate]
   T -.->|language detection| C[Amazon Comprehend]
   AR -->|SynthesizeSpeech, neural voice| P[Amazon Polly]
@@ -31,15 +32,17 @@ flowchart LR
 
 The page is plain HTML, CSS and ES modules served by Flask: no frameworks, CDNs or third-party scripts. The server exposes two JSON endpoints (`/api/translate`, `/api/speech`) and `/healthz`.
 
+**Why Lambda:** the image is an ordinary web container. On Lambda, the [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter) extension turns each invocation into an HTTP request for gunicorn, so the same image also runs with plain `docker run` and in the CI smoke test. It scales to zero, so an idle site costs close to nothing (the first request after a quiet spell takes about a second longer).
+
 ## Security and reliability
 
 | Control | Implementation |
 |---|---|
-| Keyless deploys | GitHub's OIDC token is exchanged for the `github-actions-Translator-Torch` role. No AWS keys exist. The role trusts only `main` of this repo and can only manage this app's resources: its state file, ECR repo, App Runner service, two IAM roles and DNS records under `translator-app.` |
-| Least-privilege runtime | The App Runner instance role can call exactly `translate:TranslateText`, `comprehend:DetectDominantLanguage` (used by auto-detect) and `polly:SynthesizeSpeech` |
+| Keyless deploys | GitHub's OIDC token is exchanged for the `github-actions-Translator-Torch` role. No AWS keys exist. The role trusts only `main` of this repo and can only manage this app's resources: its state file, ECR repo, Lambda function, HTTP API, certificate, IAM role and DNS records under `translator-app.` |
+| Least-privilege runtime | The Lambda's role can write its own logs and call exactly `translate:TranslateText`, `comprehend:DetectDominantLanguage` (used by auto-detect) and `polly:SynthesizeSpeech` |
 | Strict CSP | `default-src 'self'`, no inline scripts or styles, plus `frame-ancestors 'none'`, HSTS and `nosniff` |
 | Input validation | Text is capped at 1,000 characters; languages must come from an allow-list; the DOM is only written through `textContent` |
-| Cost protection | Per-visitor rate limits (60 translations, 20 speech clips per minute; 429 with `Retry-After`) and in-memory caching of repeat translations and audio |
+| Cost protection | API Gateway throttling (10 requests/s, bursts of 20) and at most 10 concurrent Lambda instances cap the bill. Per-visitor limits (60 translations, 20 speech clips per minute per instance) and caching of repeat requests on top |
 | Privacy | Share links carry the text in the URL fragment, which browsers never send to the server. History stays in the visitor's browser |
 | Robustness | 3 s connect / 10 s read timeouts with standard retries. AWS errors become friendly messages (e.g. "Couldn't tell which language that is") while details go to the logs |
 | Hardened container | `python:3.13-slim` pinned by digest, non-root user, only the app files copied in |
@@ -54,7 +57,7 @@ The page is plain HTML, CSS and ES modules served by Flask: no frameworks, CDNs 
 2. Build the image, stamped with the commit SHA
 3. **Run the container on the runner and smoke-test it**: page, assets, headers, input validation, and a graceful JSON 502 with no AWS credentials
 4. Push to ECR as `translator-app:<sha>` (no `latest`: every deploy maps to a commit)
-5. `terraform plan` / `apply` with `image_tag=<sha>`. On the very first deploy, the service and custom-domain association are created first, because App Runner only returns the certificate validation records once the association exists
+5. `terraform plan` / `apply` with `image_tag=<sha>`
 6. Verify the live service: health check, the deployed version, and a real translation with auto-detect
 
 **Roll back** by re-running the workflow for an earlier commit, or `terraform apply -var image_tag=<older-sha>`.
@@ -77,5 +80,6 @@ The first version (January 2026) translated English into Spanish, French or Japa
 - **Audio fixed:** "Play Audio" used to translate the translation *back into English* and read it with the English voice Joanna, so you never heard the target language. Each language now has its own native neural voice
 - **App:** 3 → 18 languages, auto-detect, translate as you type, swap, share links, history, playback speed, dark mode, accessible mobile layout. Bootstrap CDN removed
 - **Security:** keyless OIDC deploys with a least-privilege role (was long-lived keys with AdministratorAccess), CSP and security headers, input limits, rate limiting, a pinned non-root container (was an unpinned third-party base image)
-- **Delivery:** immutable commit-tagged images deployed by Terraform (was `:latest` with auto-deploy), a container smoke test and a live check. Fixed the Terraform plan that failed on every fresh deploy
-- **Tests:** none → 25 Python and 8 JavaScript tests
+- **Hosting:** App Runner → Lambda + API Gateway. App Runner stopped accepting new customers on April 30, 2026, and the account had no service running then, so it could no longer create one. Lambda also scales to zero
+- **Delivery:** immutable commit-tagged images deployed by Terraform (was `:latest` with auto-deploy), a container smoke test and a live check
+- **Tests:** none → 26 Python and 8 JavaScript tests
