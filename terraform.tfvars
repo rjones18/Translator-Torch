@@ -11,3 +11,4 @@ route53_zone_name = "reggiestestdomain.com"
 vpc_id            = "vpc-91bb47ec"
 public_subnet_ids = ["subnet-365af517", "subnet-62addd2f"] # us-east-1a, us-east-1b
 task_subnet_ids   = ["subnet-365af517", "subnet-62addd2f"]
+image_tag         = "latest"
