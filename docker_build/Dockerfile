@@ -22,5 +22,7 @@ RUN useradd --system --uid 10001 --no-create-home app
 USER 10001
 
 EXPOSE 8080
-# 2 workers x 4 threads; calls to Translate/Polly are I/O-bound.
-CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT} --workers 2 --threads 4 --timeout 30 app:app"]
+# One worker process so the rate limiter and caches are shared by every request in the task
+# (separate processes would each keep their own counts). Threads handle concurrency, since
+# requests mostly wait on Translate/Polly.
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT} --workers 1 --threads 8 --timeout 30 app:app"]
