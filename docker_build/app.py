@@ -130,9 +130,10 @@ def synthesize(text: str, lang: str) -> bytes:
 
 
 def _client_ip() -> str:
-    # App Runner's load balancer appends the caller to X-Forwarded-For.
+    # The load balancer appends the caller's address to X-Forwarded-For, after anything the client
+    # sent itself, so only the last entry can be trusted.
     forwarded = request.headers.get("X-Forwarded-For", "")
-    return forwarded.split(",")[0].strip() or request.remote_addr or "unknown"
+    return forwarded.split(",")[-1].strip() or request.remote_addr or "unknown"
 
 
 def _rate_limit(limiter: RateLimiter) -> None:
@@ -240,4 +241,4 @@ def healthz():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 8080)))
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 5006)))

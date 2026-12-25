@@ -190,6 +190,13 @@ class RateLimitTests(TranslatorTestCase):
         # A different visitor is unaffected.
         self.assertEqual(self.post_translate(ip="198.51.100.7", text="other").status_code, 200)
 
+    def test_spoofed_forwarded_for_does_not_reset_the_limit(self):
+        self.translate.translate_text.return_value = {"TranslatedText": "x", "SourceLanguageCode": "en"}
+        for i in range(translator.TRANSLATE_LIMIT):
+            self.post_translate(ip=f"10.0.0.{i}, 203.0.113.9", text=f"t{i}")
+        # Varying the client-supplied part doesn't help: the address the load balancer appended is used.
+        self.assertEqual(self.post_translate(ip="10.9.9.9, 203.0.113.9", text="again").status_code, 429)
+
     def test_speech_limit(self):
         self.polly.synthesize_speech.side_effect = lambda **_: {"AudioStream": io.BytesIO(b"mp3")}
         for i in range(translator.SPEECH_LIMIT):
